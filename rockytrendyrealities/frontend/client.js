@@ -4,7 +4,7 @@
    Single deployable file · no bundler · no framework
    Pages: index.html · products.html · product.html ·
           checkout.html · orders.html · authentication.html ·
-          faq.html · contact.html
+          faq.html · contact.html · portfolio.html
    Auto page detection via document.body.dataset.page
    ================================================================
    TABLE OF CONTENTS
@@ -36,6 +36,7 @@
    26. Checkout Module (Paystack + WhatsApp)
    27. Orders Module (customer order history)
    28. FAQ Module
+   28b. Portfolio Module (finished jobs / house contracts showcase)
    29. Contact Module
    30. Error Handling Module (global)
    31. Mobile Viewport Fix (responsive --vh custom property)
@@ -310,6 +311,8 @@
     verifyPayment: (reference) => APIClient.get(`/api/orders/verify-callback?reference=${encodeURIComponent(reference)}`, { retries: 0 }),
     // Public runtime config (WhatsApp number, LiveChat license, social links)
     config: (opts) => APIClient.get('/api/config/public', opts),
+    // Finished-job / house-contract showcase (Portfolio page)
+    portfolio: () => APIClient.get('/api/portfolio?active=true'),
     // AI Design Studio — maps to main.py's POST /api/ai/generate-customization.
     // Requires an authenticated customer (get_current_user). base_image_url is a
     // required field server-side (Flux-2-Pro is image-to-image and has no default
@@ -1289,6 +1292,45 @@
   };
 
   /* ==============================================================
+     28b. PORTFOLIO MODULE (finished jobs / house contracts showcase)
+     Public read-only gallery — items are uploaded/deleted from the
+     admin Content tab. Maps to GET /api/portfolio.
+     ============================================================== */
+  const PortfolioModule = {
+    async init() {
+      const grid = $('#portfolio-grid');
+      if (!grid) return; // only present on portfolio.html
+
+      grid.innerHTML = Array.from({ length: 6 }).map(() => '<div class="skeleton skeleton-card"></div>').join('');
+      try {
+        const items = await API.portfolio();
+        if (!items.length) {
+          grid.innerHTML = UI.empty('image', 'No projects yet', 'Check back soon — we\u2019re adding finished jobs regularly.');
+          return;
+        }
+        grid.innerHTML = items.map((p) => this._cardHTML(p)).join('');
+      } catch (err) {
+        Log.error('portfolio load', err);
+        grid.innerHTML = UI.empty('alert-triangle', 'Could not load the portfolio', err.message);
+      }
+      refreshIcons();
+    },
+
+    _cardHTML(p) {
+      const img = p.optimized_url || p.image_url || '';
+      return `
+        <article class="portfolio-card">
+          <div class="portfolio-card-img"><img src="${escapeHTML(img)}" alt="${escapeHTML(p.title)}" loading="lazy"></div>
+          <div class="portfolio-card-body">
+            <h3 class="portfolio-card-title">${escapeHTML(p.title)}</h3>
+            ${p.location ? `<div class="portfolio-card-loc"><i data-lucide="map-pin"></i> ${escapeHTML(p.location)}</div>` : ''}
+            ${p.description ? `<p class="portfolio-card-desc">${escapeHTML(p.description)}</p>` : ''}
+          </div>
+        </article>`;
+    },
+  };
+
+  /* ==============================================================
      29. CONTACT MODULE
      --------------------------------------------------------------
      NOTE: main.py has no /api/contact (or newsletter) endpoint, so
@@ -1696,6 +1738,7 @@
     authentication: [],
     faq: [FaqModule],
     contact: [ContactModule],
+    portfolio: [PortfolioModule],
   };
 
   const App = {
