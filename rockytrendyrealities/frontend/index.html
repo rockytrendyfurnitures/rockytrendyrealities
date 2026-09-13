@@ -217,6 +217,23 @@
         </div>
       </section>
 
+      <!-- SPACE CONCEPTS (styled rooms — e.g. Kitchen, Living Room — each with
+           a photo slideshow, description and location. Populated at runtime
+           by ConceptsModule from GET /api/concepts; items are added from the
+           admin Content → Concepts tab. Section renders nothing if empty. -->
+      <section class="section" id="concepts">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Concepts</span>
+              <h2 class="page-heading">Explore a space, styled</h2>
+              <p class="section-sub">Step through real rooms we&apos;ve designed and finished browse each concept&apos;s gallery and see where it comes to life.</p>
+            </div>
+          </div>
+          <div class="concepts-grid" id="concepts-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
       <!-- PROMO BANNER -->
       <section class="section-tight">
         <div class="container">

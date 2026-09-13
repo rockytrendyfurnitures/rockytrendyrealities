@@ -313,6 +313,8 @@
     config: (opts) => APIClient.get('/api/config/public', opts),
     // Finished-job / house-contract showcase (Portfolio page)
     portfolio: () => APIClient.get('/api/portfolio?active=true'),
+    // Space concepts (e.g. Kitchen, Living Room) — homepage gallery/slideshow section
+    concepts: () => APIClient.get('/api/concepts?active=true'),
     // AI Design Studio — maps to main.py's POST /api/ai/generate-customization.
     // Requires an authenticated customer (get_current_user). base_image_url is a
     // required field server-side (Flux-2-Pro is image-to-image and has no default
@@ -1331,6 +1333,103 @@
   };
 
   /* ==============================================================
+     28c. CONCEPTS MODULE (space design showcase — e.g. Kitchen)
+     Public read-only gallery on the homepage. Items are uploaded
+     from the admin Content → Concepts tab. Maps to GET /api/concepts.
+     Each concept renders as a card with a continuously auto-advancing
+     photo slideshow; clicking a thumbnail jumps straight to that
+     photo and resets the auto-advance timer.
+     ============================================================== */
+  const ConceptsModule = {
+    _timers: [],
+
+    async init() {
+      const grid = $('#concepts-grid');
+      if (!grid) return; // only present on index.html
+
+      this._clearTimers();
+      grid.innerHTML = Array.from({ length: 3 }).map(() => '<div class="skeleton skeleton-card"></div>').join('');
+      try {
+        const items = await API.concepts();
+        if (!items.length) {
+          grid.closest('.section').style.display = 'none'; // hide the whole section when there's nothing to show
+          return;
+        }
+        grid.innerHTML = items.map((c) => this._cardHTML(c)).join('');
+        refreshIcons();
+        $$('.concept-card', grid).forEach((card) => this._bindCard(card));
+      } catch (err) {
+        Log.error('concepts load', err);
+        grid.innerHTML = UI.empty('alert-triangle', 'Could not load concepts', err.message);
+        refreshIcons();
+      }
+    },
+
+    _cardHTML(c) {
+      const images = (c.optimized_images && c.optimized_images.length ? c.optimized_images : c.images) || [];
+      const name = c.name || '';
+      const slidesHTML = images.map((src, i) =>
+        `<img class="concept-slide ${i === 0 ? 'active' : ''}" src="${escapeHTML(src)}" alt="${escapeHTML(name)} view ${i + 1}" loading="lazy">`
+      ).join('');
+      const thumbsHTML = images.length > 1
+        ? `<div class="concept-thumbs" role="tablist" aria-label="Choose a photo of ${escapeHTML(name)}">
+            ${images.map((src, i) => `<button type="button" class="concept-thumb ${i === 0 ? 'active' : ''}" data-idx="${i}" aria-label="View photo ${i + 1}"><img src="${escapeHTML(src)}" alt="" loading="lazy"></button>`).join('')}
+          </div>`
+        : '';
+      return `
+        <article class="concept-card">
+          <div class="concept-media">
+            <div class="concept-slides">${slidesHTML}</div>
+            ${thumbsHTML}
+          </div>
+          <div class="concept-body">
+            <h3 class="concept-name">${escapeHTML(name)}</h3>
+            ${c.location ? `<div class="concept-loc"><i data-lucide="map-pin"></i> ${escapeHTML(c.location)}</div>` : ''}
+            ${c.description ? `<p class="concept-desc">${escapeHTML(c.description)}</p>` : ''}
+          </div>
+        </article>`;
+    },
+
+    _bindCard(card) {
+      const slides = $$('.concept-slide', card);
+      if (slides.length < 2) return; // nothing to advance or click between
+
+      const thumbs = $$('.concept-thumb', card);
+      let idx = 0;
+      let timer = null;
+
+      const show = (i) => {
+        idx = (i + slides.length) % slides.length;
+        slides.forEach((s, si) => s.classList.toggle('active', si === idx));
+        thumbs.forEach((t, ti) => t.classList.toggle('active', ti === idx));
+      };
+
+      const restart = () => {
+        if (timer) clearInterval(timer);
+        timer = setInterval(() => show(idx + 1), 4500);
+        this._timers.push(timer);
+      };
+
+      const thumbWrap = $('.concept-thumbs', card);
+      if (thumbWrap) {
+        on(thumbWrap, 'click', (e) => {
+          const btn = e.target.closest('.concept-thumb');
+          if (!btn) return;
+          show(Number(btn.dataset.idx));
+          restart(); // manual pick shouldn't be immediately overridden by the timer
+        });
+      }
+
+      restart();
+    },
+
+    _clearTimers() {
+      this._timers.forEach((t) => clearInterval(t));
+      this._timers = [];
+    },
+  };
+
+  /* ==============================================================
      29. CONTACT MODULE
      --------------------------------------------------------------
      NOTE: main.py has no /api/contact (or newsletter) endpoint, so
@@ -1729,7 +1828,7 @@
      33. BOOTSTRAP + INITIALIZATION
      ============================================================== */
   const PAGE_MODULES = {
-    home: [ProductsModule, BannersModule, AIModule],
+    home: [ProductsModule, BannersModule, AIModule, ConceptsModule],
     products: [ProductsModule],
     product: [ProductDetail],
     cart: [],                 // Cart itself is core-initialized below (needed on every page for the badge)
